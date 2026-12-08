@@ -62,9 +62,6 @@ Three ways to install:
 A mod is loaded once at startup. Adding files while the game runs does not load them;
 restart after installing.
 
-The loader creates a `.disabled` marker inside a mod directory when the mod is disabled in
-the UI. Removing the marker enables it again.
-
 ## Loading and dependencies
 
 - Every mod is evaluated once, in dependency order. All runtime mods share one global
@@ -113,21 +110,6 @@ activated. Errors thrown later inside API callbacks are handled differently:
 - battle hooks are wrapped too;
 - **`NBS.events.onUpdate` callbacks are not wrapped** – an exception there interrupts the
   game's own update pass. Catch your own errors in an update loop.
-
-## Sealed mods (`.luna`)
-
-The project ships built-in mods as sealed `.luna` containers. A container is QuickJS
-bytecode encrypted with a key derived from the target APK's signing certificate, a device
-identifier and a per-gadget engine key. Building one requires the Luna toolchain
-(`lunac.py`) and the engine key held by the NBS build; it is not a community distribution
-format.
-
-For your own mods, use `"entrypoint": "main.js"` (or `.mjs`). The loader evaluates plain
-source directly and the rest of the mod behaves identically.
-
-If you are working inside the NBS Offline source tree, `npm run build:luna` compiles all
-built-in mods with `ext/luna-build.cjs` and `vendor/.../tools/luna/lunac.py`. That path is
-for project packages; see the repository documentation rather than this wiki.
 
 ## Next steps
 
