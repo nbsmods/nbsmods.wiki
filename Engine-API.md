@@ -132,19 +132,6 @@ const fn = new NativeFunction(NBS.engine.Libg.offset(0x917240, 0x5FC5D8), "void"
 
 `Libg.offset(android, ios)` resolves the right address for the running platform.
 
-### Send a native message
-
-```js
-const message = NBS.engine.createMessage(20559);
-message.gmv = 0;
-message.location = 15000007;
-message.encode();
-NBS.engine.messageManager.receiveOfflineMessage(message);
-```
-
-Only use this when the curated API does not cover the case. Starting a battle through the
-message flow is easier with `NBS.battle.start()`; see [Game modes](Game-Modes).
-
 ## Cautions
 
 - The API is not sandboxed. `NBS.engine` can corrupt game state or crash the process.
