@@ -315,7 +315,6 @@ UI.onHomePage((page) => {
   `stopAll(frame?)`
 - `setChildVisible(name, visible)`
 - `setText(field, text)` – `text` must be an `SCString`
-- `static isLoaded(file)`, `static getCSV(file)` → `{ getTable() }`
 
 ### `Sprite` and `DisplayObject`
 

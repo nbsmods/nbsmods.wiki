@@ -79,8 +79,8 @@ GameEvents.onReady(() => {
 ```
 
 When `apply` is present, the game runs it, saves the user data (`UserData.write()`), and
-then refreshes the home screen (or syncs trophies when `trophiesOnly` is set and you are
-not in battle). `io` provides:
+then either syncs home trophies (`trophiesOnly`) or refreshes the home screen when not in
+battle. `io` provides:
 
 - `reply(text)`
 - `refreshHome()`

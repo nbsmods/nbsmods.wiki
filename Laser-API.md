@@ -395,9 +395,8 @@ The offline profile helpers (`UserData`, `UserDataHelper`, `BrawlPass`, `EventMa
 - `ScrollArea`, `Stage`, `Screen`, `ResourceManager`, `SoundManager`, `FramerateManager`,
   `Keyboard`, `DownloadedImage`, `MovieClipHelper`, `NativeDialog`
 
-See [UI](UI) for usage. `MovieClip` also exposes `static isLoaded(file)` and
-`static getCSV(file)` (returns a `CSVNode` with `.getTable()`); `ResourceManager.getCSV(file)`
-returns the same wrapper.
+See [UI](UI) for usage. `ResourceManager.getCSV(file)` returns a CSV wrapper with
+`.getTable()` (see [Game data](Game-Data)).
 
 ## Storage, chat and debug
 
