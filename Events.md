@@ -1,12 +1,12 @@
 # Events
 
-`NBS.events` is the lifecycle surface of the game. Use it to wait for assets, run code every
-frame, and react to home and battle transitions.
-
-## Registering listeners
+`GameEvents` from the `laser` package is the lifecycle surface of the game. Use it to wait
+for assets, run code every frame, and react to home and battle transitions.
 
 ```js
-const off = NBS.events.on("battleStart", (server) => {
+import { GameEvents } from "laser";
+
+const off = GameEvents.on("battleStart", (server) => {
   console.info("battle started", server.gmvData.name);
 });
 
@@ -14,39 +14,46 @@ const off = NBS.events.on("battleStart", (server) => {
 off();
 ```
 
+## Registering listeners
+
 | Method | Returns | Notes |
 | --- | --- | --- |
-| `on(name, callback)` | unsubscribe function | Adds a listener. The same callback can be added more than once. |
-| `once(name, callback)` | unsubscribe function | Removes itself before calling the callback. |
-| `off(name, callback)` | `undefined` | Removes one matching registration. |
+| `GameEvents.on(name, callback)` | unsubscribe function | Adds a listener. The same callback can be added more than once. |
+| `GameEvents.once(name, callback)` | unsubscribe function | Removes itself before calling the callback. |
+| `GameEvents.off(name, callback)` | nothing | Removes one matching registration. |
 
 Listener exceptions are caught and logged; other listeners for the same event still run.
 
 ## Readiness and frames
 
-### `NBS.events.onReady(callback)`
+### `GameEvents.onReady(callback)`
 
 Calls `callback()` once the game assets are loaded and the game has reached the home state
-(state id 4). It also re-arms after a game reload. It returns nothing.
+(state id 4 or later). It also re-arms after a game reload. It returns nothing.
 
 Use it before touching CSV tables, brawler data, UI movie clips or player state:
 
 ```js
-NBS.events.onReady(() => {
-  const names = NBS.data.rows("characters");
-  console.info(`${names.length} characters`);
+import { GameEvents, LogicDataTables } from "laser";
+
+GameEvents.onReady(() => {
+  const shelly = LogicDataTables.getDataByName("ShotgunGirl", 16);
+  console.info(shelly.name, shelly.getIntegerValue("Hitpoints"));
 });
 ```
 
 `onReady` is polled on the game update; it does not fire while the game is still loading.
+If the game is already ready when `onReady` is called, the callback runs immediately.
 
-### `NBS.events.onUpdate(callback)`
+**Exceptions are not caught in the `onReady` callback.** Wrap risky code in `try`/`catch`.
+
+### `GameEvents.onUpdate(callback)`
 
 Calls `callback(dt)` on every game frame. `dt` is the frame delta in seconds (the same value
 the game uses for its update). Returns a function that removes the callback.
 
 ```js
-const stop = NBS.events.onUpdate((dt) => {
+const stop = GameEvents.onUpdate((dt) => {
   // ...
 });
 ```
@@ -55,7 +62,7 @@ const stop = NBS.events.onUpdate((dt) => {
 interrupts the game's update pass, so wrap your own risky code in `try`/`catch`:
 
 ```js
-NBS.events.onUpdate(() => {
+GameEvents.onUpdate(() => {
   try {
     doSomething();
   } catch (e) {
@@ -94,54 +101,62 @@ that are being torn down).
 ### Welcome message after loading
 
 ```js
-NBS.events.onReady(() => {
-  NBS.ui.floater(`NBS ${NBS.version}`);
+import { GameEvents, UI } from "laser";
+
+GameEvents.onReady(() => {
+  UI.floater("NBS Offline is ready");
 });
 ```
 
 ### Show the mode and duration when a battle starts
 
 ```js
-NBS.events.on("battleStart", (server) => {
+import { GameEvents, UI } from "laser";
+
+GameEvents.on("battleStart", (server) => {
   const mode = server.gmvData.name;
   const seconds = Math.round(server.battleTicks / 20);
-  NBS.ui.floater(`${mode} – ${seconds}s`);
+  UI.floater(`${mode} – ${seconds}s`);
 });
 ```
 
 ### Do something once per battle
 
 ```js
+import { GameEvents, UI } from "laser";
+
 let off = null;
 
 function attach(server) {
   let ticks = 0;
-  off = NBS.events.on("battleTicks", (elapsed) => {
+  off = GameEvents.on("battleTicks", (elapsed) => {
     ticks += elapsed;
     if (ticks < 20 * 30) return; // 30 seconds
     off();
     off = null;
-    NBS.ui.floater("30 seconds in");
+    UI.floater("30 seconds in");
   });
 }
 
-NBS.events.on("battleStart", attach);
+GameEvents.on("battleStart", attach);
 ```
 
 ### Clean up on battle end
 
 ```js
+import { GameEvents } from "laser";
+
 const timers = new Map();
 
-NBS.events.on("battleStart", (server) => {
+GameEvents.on("battleStart", (server) => {
   timers.set(server, 0);
 });
 
-NBS.events.on("battleTicks", (elapsed) => {
+GameEvents.on("battleTicks", (elapsed) => {
   for (const [server, value] of timers) timers.set(server, value + elapsed);
 });
 
-NBS.events.on("battleEnd", (server) => {
+GameEvents.on("battleEnd", (server) => {
   timers.delete(server);
 });
 ```

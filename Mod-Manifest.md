@@ -10,7 +10,7 @@ NBS mod loader also uses some fields to display the mod and to check for updates
 | `name` | string | yes | Package name. Also used as the directory name. See the naming rules below. |
 | `version` | string | yes | Dotted numeric version with an optional prerelease, e.g. `1.4.2` or `2.0.0-beta.3`. |
 | `author` | string | no | Free-form author text. |
-| `entrypoint` | string | no\* | Module file relative to the mod directory. Defaults to `main.js`. Must end in `.js` or `.mjs`. \*is required if `assetOnly` is missing or false |
+| `entrypoint` | string | no | Module file relative to the mod directory. Defaults to `main.luna`. Must end in `.luna`, `.js` or `.mjs`. |
 | `dependencies` | string[] | no | Required packages, optionally with a range: `"name"` or `"name@range"`. |
 | `optionalDependencies` | string[] | no | Soft dependencies: used for load order when present, never fail the mod. |
 | `conflicts` | string[] | no | Packages that must not be selected. `breaks` is accepted as an alias. |
@@ -21,6 +21,7 @@ NBS mod loader also uses some fields to display the mod and to check for updates
 Package names may contain letters, digits, `.`, `_`, `-` and `+`; they must not start with
 `.` and may not be `luna`. Maximum length is 127 characters. The entrypoint path must stay
 inside the package: no leading `/`, no `\`, no empty segments and no `.`/`..` components.
+Lists may contain at most 64 entries and `manifest.json` must be at most 1 MiB.
 
 ## Display and update fields
 
@@ -31,11 +32,16 @@ right in the Mods menu.
 | --- | --- | --- |
 | `displayName` | string | Name shown instead of `name`. |
 | `description` | string | Description shown in the mod card. |
-| `localized` | object | Per-language overrides: `{ "EN": { "displayName": "...", "description": "...", "author": "..." }, "DE": { ... } }`. References fall back to `EN`, then to the first value. |
+| `localized` | object | Per-field translations: `{ "displayName": { "EN": "...", "DE": "..." }, "description": { ... }, "author": { ... } }`. Each field may be a string or a language map; references fall back to `EN`, then to the first value. |
 | `updateUrl` | string | `https://` URL used by the update checker. |
 | `assetOnly` | boolean | Marks a package that only carries assets; the UI treats it differently. |
 | `files` | string[] | Extra files that belong to the package (asset packs, patches). |
 | `contentSha` | string | Content revision used by the hosted updater. |
+| `runtime` | object | Native runtime payload used by built-in packages (gadget / PC runtime). Not needed by normal mods. |
+| `nativeLibraries` | object | Native library paths, as used by the built-in game package. Not needed by normal mods. |
+
+An `assetOnly` package still needs an entrypoint file; the converter generates a no-op
+`main.js`.
 
 ## Version ranges
 
@@ -65,7 +71,7 @@ A dependency on the synthetic package `luna` checks the Luna loader API version.
 current loader API is `1.1.0`, so `"luna@^1.1"` is a valid guard. You cannot create a mod
 named `luna`.
 
-## Entrypoint
+## Entrypoints
 
 | Extension | Behaviour |
 | --- | --- |
@@ -73,7 +79,9 @@ named `luna`.
 | `.luna` | Sealed QuickJS bytecode container, decrypted with binding data. Built by the project toolchain only. |
 
 The file is evaluated as a module, so top-level `import` and `export` work. Luna resolves
-imports by package name; `import x from "com.example.core"` loads that mod's exports.
+imports by package name: `import { LogicDataTables } from "laser"` and
+`import { Battle } from "nbsoffline"` load those built-in packages, and
+`import x from "com.example.core"` loads another mod's exports.
 
 The default entrypoint is `main.luna`; if you use plain JavaScript, set `entrypoint`
 explicitly.
@@ -114,11 +122,11 @@ the package under its manifest `name`.
   "author": "you",
   "icon": "icon.png",
   "entrypoint": "main.js",
-  "dependencies": ["nbsoffline", "laser@>=70.820"],
+  "dependencies": ["laser", "nbsoffline"],
   "optionalDependencies": ["debugmenu"],
   "localized": {
-    "EN": { "displayName": "Battle Counter", "description": "Counts battles." },
-    "DE": { "displayName": "Kampfzähler", "description": "Zählt Kämpfe." }
+    "displayName": { "EN": "Battle Counter", "DE": "Kampfzähler" },
+    "description": { "EN": "Counts battles.", "DE": "Zählt Kämpfe." }
   }
 }
 ```

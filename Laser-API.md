@@ -1,223 +1,440 @@
 # Laser API
 
-`NBS.laser` is the supported slice of the `laser` game API. It contains the classes a mod
-actually needs for battle logic, game data, UI and player state. Internal lifecycle helpers
-(`patch`, `install`, `destruct`, `uninstall`, `dispose`) are not part of this surface.
+The `laser` package is the game and modding API. It exports the live game classes, typed
+data wrappers and helpers that NBS Offline itself uses. There is no `NBS` global, no
+`NBS.laser` namespace and no `NBS.engine`; import the named exports from `"laser"`:
 
 ```js
-const { LogicCharacterServer, LogicDataTables } = NBS.laser;
+import {
+  GameEvents,
+  LogicDataTables,
+  LogicCharacterServer,
+  LogicBattleModeServer,
+  MessageManager,
+  UI,
+  ModStorage,
+  ChatCommands,
+  Logger,
+} from "laser";
 ```
 
-Use [NBS.engine](Engine-API) only for the unsupported leftovers.
+`laser` has **named exports only** — there is no default export, and subpath imports such
+as `"laser/battle/..."` are not resolved.
 
-## Battle
+Internal lifecycle helpers (`patch`, `install`, `destruct`, `uninstall`, `dispose`) and
+members marked internal/private are not part of this surface; some are renamed in the
+built packages. Class names, fields and offsets follow the game version (the examples and
+names here are for the current v70 build).
+
+## Events, state and network
+
+### `GameEvents`
+
+The event and lifecycle API. See [Events](Events) for the full method and event reference.
+
+- `on(name, callback)` / `once(name, callback)` → unsubscribe function
+- `off(name, callback)`
+- `onReady(callback)`
+- `onUpdate(callback)` → unsubscribe function
+
+### `GameStateManager`
+
+- `GameStateManager.instance`
+- `ptr` – native state manager pointer
+- `currentStateId` – current state id (`4` is the home screen, `5` is battle)
+- `isState(id)`
+
+### `MessageManager`
+
+- `MessageManager.instance`
+- `battle` – current `BattleMode`, or `null`
+- `clientAvatar` – current `LogicClientAvatar`, or `null`
+- `team` – current team entry, or `null`
+- `accountId` – `LogicLong` (after user data has loaded)
+- `selectedCharacterId` – first selected brawler id, or `null`
+- `startBattle({ gmv, location, character?, skinId?, modeId?, modifiers? })` – low-level
+  battle launch used by `Battle.start()`; returns `BattleMode`
+- `receiveMessage(message)` – handle a client/server message object
+- `receiveOfflineMessage(message)` – deliver a server message to the client
+- `sendOfflineOwnHomeData()`, `sendOfflineLoginOk()`, `sendOfflinePlayerProfile()`
+- `syncHomeTrophies()`, `syncQuests()`
+
+### `HomeMode`
+
+- `HomeMode.instance` – current `HomeMode`, or `undefined` outside state 4
+- `HomeMode.refresh()` – re-sends the home data when on the home screen
+- `clientHome` – `LogicClientHome | null`
+- `clientAvatar` – `LogicClientAvatar | null`
+- `homeScreen` – `HomeScreen`
+- `notifyTrophiesChanged()`
+
+### `HomeScreen` and `HomePage`
+
+- `HomeScreen.applyTheme()`, `HomeScreen.invalidateTheme()`
+- `homeScreen.homePage` – the current `HomePage`
+- `HomePage.onConstructed` / `HomePage.onUpdate` – arrays of callbacks
+- `homePage.getButton(name)`, `friendsButton`, `clubButton`, `supercellIdButton`
+
+### `BattleScreen` and `CombatHUD`
+
+- `BattleScreen.instance`
+- `cameraMode`, `zoom`, `viewDirection`
+- `screenToWorld(u, v)`, `move(hero, x, y)`, `stop()`, `attack(hero, worldX, worldY)`,
+  `autoAttack(hero)`, `ulti(hero, worldX, worldY)`, `goHome()`
+- `BattleScreen.onUpdateCameraEnter` – callback array
+- `CombatHUD` wraps the in-battle HUD: `isVisible`, `isDead`, `isEmotePanelOpen`,
+  `hasButtonAt(x, y)`, `hideTouchControls()`, `useEmote(slot)`, `useGadget(aim?)`,
+  `useHypercharge()`
+
+`BattleControls` from the package handles mouse/keyboard battle controls; `Keybinds`
+itself is not exported publicly.
+
+### `Logger`
+
+- `Logger.info(...)`, `warn(...)`, `error(...)`, `debug(...)`, `verbose(...)`
+- `Logger.WRITE_TO_FILE` (enable writing to `Logger.logFile`), `Logger.LOG_LEVEL`,
+  `Logger.onLog` (callback `(msg, level)` — used by the debug HUD)
+- `Logger.logFile` – `log.txt` in the app data directory
+
+## Battle simulation
 
 ### `BattleMode`
 
 Wrapper around a running battle.
 
-- `server` – the `LogicBattleModeServer`.
-- `setup(characters, skinId?)` – fill the player slots.
-- `start()`, `stop()` – begin/end the match loop.
-- `ranked` – whether the match counts for ranked.
+- `new BattleMode(gmv?, location?, modeId?, eventSlot?)` — `gmv` defaults to `0`,
+  `location` to `15000007`
+- `server` – the `LogicBattleModeServer`
+- `event` – the `EventData` for the mode
+- `ranked` – whether the match counts for ranked
+- `starPlayer` – `LogicPlayer | null`
+- `setup(characters, skinId?, botNames?)` – fill player slots
+- `start()` / `stop()` – begin/end the match loop
+- `update()`, `sendBattleEnd()`
+
+Most mods should use `Battle.start()` / `Battle.stop()` from `nbsoffline`.
 
 ### `LogicBattleModeServer`
 
-The battle simulation.
+The battle simulation. Important members:
 
-- `gmv`, `gmvData`, `modeId`, `location`
-- `players`, `objects`, `modifiers`
-- `ticksGone`, `battleTicks`, `totalTicks`
-- `winningTeam`, `teamAlive`, `teamsLeft`, `playersLeft`
-- `tickUpdate(count)`, `addPlayer(player)`, `addGameObjects()`
+| Member | Meaning |
+| --- | --- |
+| `gmv`, `gmvData`, `modeId`, `location` | Mode and map information. |
+| `players` | `LogicPlayer[]`. |
+| `objects` | All `LogicGameObject` instances. |
+| `modifiers` | Event modifier ids. |
+| `ticksGone`, `battleTicks`, `totalTicks` | Tick counters (20 ticks = 1 second). |
+| `winningTeam` | `-1` while running, otherwise the winning team index. |
+| `teamAlive`, `teamsLeft`, `playersLeft` | Alive counters. |
+| `round`, `roundStates`, `roundTicksGone` | Round state for round-based modes. |
+| `replaceWinConditions` | Whether vanilla win checks are skipped. |
+| `objMan`, `tileMap` | `LogicGameObjectManagerServer`, tile map. |
+| `random`, `botAI` | Simulation helpers. |
+| `replay` | Recorded vision frames (`Uint8Array[]`). |
+
+Useful methods: `tickUpdate(count)`, `executeOneTick()`, `tick()`, `addPlayer(player)`,
+`addBots(characters, botNames?)`, `addGameObjects()`, `playerCharacter(playerIdx)`,
+`steer(playerIdx, dx, dy)`, `handleClientInput(input, playerIdx?)`,
+`spawnCarryable(type, x, y, variant?)`, `rankTeams()`, `matchWinner()`,
+`calculateIsGameOver()`, `getVisibleEnemies(character, result?)`,
+`getClosestVisibleEnemy(character, requireLineOfSight?)`,
+`getCharacterByInstanceId(globalId)`, `getTeamScore(team)`, `addTeamScore(team, score)`,
+`hasEventModifier(modifier)`.
+
+Static constants: `INTRO_TICKS`, `OUTRO_TICKS`, `REPLAY_OUTRO_TICKS`, `OVERTIME_TICKS`,
+`SAFE_BRAWLERS`, `ROUND_DRAW`; `LogicBattleModeServer.getBotCharacters()`.
 
 ### `LogicCharacterServer`
 
-A character in the simulation.
+A character in the simulation (a `LogicGameObject` with `type == 0`).
 
-- `data` – the `LogicCharacterData` row.
-- `teamIdx`, `pos`, `hitpoints`, `maxHitpoints`
-- `player`, `summoner`, `server`
-- `isAlive()`
-- `causeDamage(attacker, damage, normalDamage, skillType, source)`
-- `heal(healer, amount)`
-- `applyStatusEffectsByName("Slow;Poison", source)`
-- `spawnAreaEffect(...)`, `spawnTraitAreas(...)`
+Identity/state:
+
+- `data` – `LogicCharacterData` row
+- `player` – owning `LogicPlayer`, or `null` for pets/summons
+- `summoner` – summoning character, if any
+- `teamIdx`, `pos`, `z`, `globalId`, `objectIdx`
+- `skinId`, `characterType`, `level`, `powerLevel`, `isBot`
+- `hitpoints`, `maxHitpoints`, `isAlive()`
+- `server`, `objMan`
+
+Combat and skills:
+
+- `causeDamage(attacker, damage, normalDamage, skillType, source, ...)` — full native
+  damage entry point (hooks and shields apply). `Battle.damage()` is the convenient wrapper.
+- `heal(healer, amount, shouldShow?)`
+- `applyStatusEffectsByName(names, source, skillType?)`
+- `hasStatusEffect(name)`, `hasBuff(type)`, `applyBuff(type, duration?, value?, source?)`,
+  `removeBuff(type)`
+- `queueSkill(type, x, y, quickShot?)`, `activateSkill(type, x, y, quickShot?)`,
+  `interruptAllSkills()`, `cancelQueuedSkill()`
+- `spawnAreaEffect(data, x, y, options?)`,
+  `spawnAreaEffectByName(name, x, y, skillType?, follow?, damage?)`,
+  `spawnProjectileByName(name, targetX, targetY, damage?, isUlti?, useWeaponDamage?, normalDamage?)`,
+  `summonCharacter(name, x, y, health?)`
+- trait helpers: `spawnTraitAreas(type, x, y, follow?)`,
+  `spawnTraitProjectiles(type, targetX, targetY, damage?)`,
+  `spawnTraitCharacters(type, x, y)`, `spawnTraitItems(...)`
+- `triggerStun(ticks, source?)`, `triggerAirborne(ticks, source?)`,
+  `triggerSilence(ticks, source?)`, `startInvisibility(duration, breakOnAttack, revealDistance)`
+- `chargeUlti(amount)`, `addExtraHealthRegen(...)`, `moveTo(x, y, force?)`,
+  `kill()`, `getPosAtTick(tick)`, `getCharacterType()`, `isStunned`, `isSilenced`
+
+Important fields include `weaponSkill`, `ultimateSkill`, `overchargedUltimateSkill`,
+`skills`, `state`, `special`, `activeSP`, `activeOC`, `attacking`, `isCharging`,
+`overchargeActive`, `statusEffects`, `buffs`, `componentsSetUp`, etc. The class has many
+more public fields (charge state, timers, trait state) — inspect what is available on a live
+instance or in the generated API list in the repository.
 
 ### `LogicProjectileServer`
 
-A live projectile.
+A live projectile (`LogicGameObject` with `type == 1`).
 
-- `data`, `owner`, `damage`, `state`
-- `startX` / `startY`, `targetX` / `targetY`
-- `tick()`, `shouldDestruct()`
-- static `shootProjectile(...)` – the full native signature; prefer
-  `NBS.battle.shootProjectile()`.
+- `data` – `LogicProjectileData` row
+- `owner` – `LogicCharacterServer | null`, `spawner` – `LogicGameObject | null`
+- `damage`, `normalDamage`, `isUlti`, `isChain`
+- `startX` / `startY`, `prevX` / `prevY`, `currX` / `currY`, `targetX` / `targetY`
+- `angle`, `state`, `hitCount`, `homingTarget`, `ignoredTargets`
+- `tick()`, `shouldDestruct()`, `targetReached(state)`, `damageTarget(target, damage)`,
+  `steerTo(x, y)`, `returnBoomerang(name?)`
+
+Static `LogicProjectileServer.shootProjectile(...)` exists but has a long native signature;
+prefer `Battle.shootProjectile()` or `character.spawnProjectileByName()`.
 
 ### `LogicAreaEffectServer`
 
-A live area effect.
+A live area effect (`LogicGameObject` with `type == 2`).
 
-- `data`, `source`, `damage`, `teamIdx` (inherited), `active`
-- `radius()`, `trigger()`, `tick()`
+- `data` – `LogicAreaEffectData` row
+- `source` – source character, if any; `excludeTarget`
+- `damage`, `skillType`, `teamIdx`, `active`, `triggered`
+- `deployedTick`, `endingTick`, `radius` (getter), `lifeStealPercent`
+- `insideBrawlers`, `insideAllies`, `insideEnemies`, `insideObjects`
+- `trigger()`, `tick()`, `setSource(source, skillType)`,
+  `setPosition(x, y, z)`, `extendLifetime(ticks)`, `setLifetimeTicks(ticks)`,
+  `isInRange(character)`, `getDamageFor(obj)`, `shouldDestruct()`
 
-### `LogicGameObjectFactory`
+### `LogicItemServer`
 
-- `createGameObjectByData(data)`
-- `createGameObjectByClassId(data, classId)`
+A map item (`LogicGameObject` with `type == 3`): `data`, `owner`, `picker`,
+`canBePickedUp`, `pickedUp`, `countdown`, `pickUp(character)`, `cancelPickUp()`,
+`shouldDestruct()`, `tick()`, `destroy()`, plus mine/box-specific helpers.
 
-### `LogicPlayer`
+### Game-object plumbing
 
-- `playerIdx`, `teamIdx`, `brawlerId`, `skinId`
-- `name`, `isBot`, `isAlive`, `kills`, `deaths`, `damage`, `healing`
-- `brawlers`, `activeSetup`
-- `useEmoji(...)`, `addScore(...)`, `addItem(...)`, `addPower(...)`
+- `LogicGameObject` – base class: `type`, `data`, `pos`, `z`, `teamIdx`, `globalId`,
+  `objectIdx`, `server`, `objMan`, `isOwnPlayer`, `isAlive()`, `setPosition(x, y, z)`,
+  `tick()`, `encode(bitStream, gmv)`, `shouldDestruct()`, `onDestruct()`, `ticksGone`
+- `LogicGameObjectFactory` – `createGameObjectByData(data)`,
+  `createGameObjectByClassId(data, classId)`
+- `LogicGameObjectManagerServer` – `characters`, `items`, `smokeScreens`, `server`,
+  `addGameObject(obj)`, `removeGameObjects(predicate)`, `getNearbyCharacters(x, y, radius, result)`,
+  `updateCharacterCell(character)`, `tick()`, `encode(bitStream, ownPlayerIndex?)`
 
-### `LogicHeroSetup`
+### Players and setups
 
-- `character`, `skinId`, `upgrades`, `emotes`, `sprays`
+- `LogicPlayer` – `playerIdx`, `teamIdx`, `accountId`, `globalId`, `name` (`SCString`),
+  `isBot`, `isAlive` (boolean), `brawlers`, `setups`, `activeSetup`, `brawlerId`,
+  `skinId`, `kills`, `deaths`, `damage`, `healing`, `damageRecv`, `score`, `itemCount`,
+  `power`, `ultiChargeAmount`, `ultiUsesLeft`, `spawn`, `startSpawn`, `accessory`,
+  `overcharge`, `getCard(type)`, `getCardValueForPassive(type, value)`, `addScore(n, tick?)`,
+  `addItem(n)`, `addPower(n)`, `resetScore()`, `resetItem()`, `resetPower()`,
+  `setName(name)`, `useEmoji(index, tick)`, `nextSpawn()`, `getDPS()`
+- `LogicHeroSetup` – `character`, `skinId`, `upgrades`, `emotes`, `sprays`,
+  `new LogicHeroSetup(character, skinId)`
+- `LogicHeroUpgrades` – `level`, `starpower`, `accessory`, `gear1`, `gear2`, `overcharge`,
+  `bonusSkill`, `deck`, gadget/starpower/overcharge buddies, `getCard(type)`
+- `LogicAccessory` – runtime gadget state: `data`, `state`, `skill`, `cooldown`,
+  `usedCount`, `maxUses`, `maxCharge`, `isActive`, `trigger(...)`, `update(...)`
+- `LogicDamageEvent` – `target`, `sourceProjectile`, `sourceArea`, `isUlti`,
+  `new LogicDamageEvent(target, source, isUlti?)`
+- `LogicBattleEmotes` / `LogicBattleSprays` – `emotes` / `sprays` id arrays
+- `PlayerEntry` – battle-end entry (`you`, `enemy`, `mvp`, `brawlers`, `skins`,
+  `newTrophies`, `powerLevels`, `accountId`, `displayData`, `kills`, `deaths`, `damage`,
+  `healing`)
 
-### `LogicGamePlayUtil`
+### Mode utilities
 
-- `getClosestPassableSpot(x, y, tileMap, out)`
-- `getDistanceBetween(a, b)`
-- `isProtectedKing(gmvData, character)`, `isBigGameBoss(...)`
-
-### `LogicGameModeUtil`
-
-Read-only mode data.
-
-- `gmv`, `playerCount`, `battleTicks`
-- `teamSize`, `teamCount`, `respawnSeconds`, `numberOfRounds`
-- `isGemGrab()`, `isSoloMode()`, `isDuoMode()`, `isTrioMode()`, `isKnockout()`, `isSoloShowdown()`
-- `hasOvertime()`, `maxScore()`
+- `LogicGameModeUtil` – extends `LogicData`. Getter properties: `gmv`, `playerCount`,
+  `battleTicks`, `teamSize`, `teamCount`, `respawnSeconds`, `numberOfRounds`,
+  `heroSelectionCount`, `isGemGrab`, `isSoloMode`, `isDuoMode`, `isTrioMode`,
+  `isKnockout`, `isSoloShowdown`, `hasOvertime`, `maxScore`, `hasTwoBases`,
+  `modeHasFillingPoison`, `isCleaningDuty`, `isPayloadSingle`, and many mode-flag getters.
+  Static `fromData(data)`.
+- `LogicGamePlayUtil` – `getClosestPassableSpot(x, y, tileMap, out)`,
+  `getDistanceBetween(x1, y1, x2, y2)`, `isProtectedKing(gmvData, character)`,
+  `isBigGameBoss(gmvData, character)`, line-of-sight/collision helpers,
+  `isHeroOrCoopNeutral(character)`, `isPet(data)`, `roundedDivision(a, b)`.
+- `EventData` – `new EventData(slot, location, gmv)`, `slot`, `location` (`LogicLocationData`),
+  `gmv` (`LogicGameModeUtil`), `attachRankedData()`, static `supportsRanked`.
 
 ## Game data
 
-### `LogicData`
-
-Base row wrapper.
-
-- `name`, `globalID`, `row`, `isNull`
-- `getValue(column, index?)`
-- `getIntegerValue(column, index?)`
-- `getBooleanValue(column, index?)`
-- `getArraySize(column)`
-
 ### `LogicDataTables`
 
-- `getDataByName(name, tableId)` – returns a `LogicData`; check `isNull`.
-- `getDataById(globalId)`
-- `getGameModeVariationData(gmv)`
-- `getTable(tableId)`, `getTableByName(name)`
-- `clearCache()`
+The data table registry. See [Game data](Game-Data) for usage examples.
 
-### Typed data
+- `getDataByName(name, tableId)` → `LogicData` (check `isNull`; logs when the row is missing)
+- `findDataByName<T>(name, tableId)` → `T | null`
+- `getDataById(globalId)` → `LogicData`; **throws** `No game data for global ID …` when absent
+- `getGameModeVariationData(gmv)` → cached `LogicGameModeUtil`
+- `getComponents(names)` – resolves `;`-separated character component names (table 113)
+- `getTable(id)`, `getTableByName(name)`, `getTableRow(table, index)`
+- `clearCache()` – clears data-table and CSV caches
+- `globals`, `goldData`, `blingData`, `heroLvlUpMaterialData`
 
-`LogicCharacterData`, `LogicProjectileData`, `LogicAreaEffectData`, `LogicSkillData`,
-`LogicCardData` and `LogicGearBoostData` extend `LogicData` with typed getters.
+### `LogicData`
 
-Useful examples:
+Base wrapper around a CSV row.
 
-- `LogicCharacterData`: `speed`, `hitpoints`, `weaponSkill()`, `ultimateSkill()`,
-  `traits()`, `defaultSkin()`, `isHero()`.
-- `LogicSkillData`: `damage()`, `cooldown()`, `castingRange()`, `projectiles()`,
-  `attackPattern()`.
-- `LogicProjectileData`: `speed()`, `radius()`, `travelType()`, `piercesCharacters()`,
-  `spawnAreaEffectObject()`.
-- `LogicAreaEffectData`: `damage()`, `radius()`, `timeMs()`.
-- `LogicCardData`: `value()`, `skill()`, `target()`, `metaType()`.
-- `LogicGearBoostData`: `modifierValue()`, `rarity()`.
+- `ptr`, `isNull`, `globalID`, `row` (`CSVRow`), `name`, `type`
+- `getValue(column, index?)` → string
+- `getIntegerValue(column, index?)` → number
+- `getBooleanValue(column, index?)` → boolean
+- `getArraySize(column)` → number
+- `hasBooleanAttribute(attribute)`, `namedValueIndex(name)`, `getNamedValue(name, fallback?)`
+- `LogicData.fromPtr(ptr)`
 
-### `GlobalID`
+Values are memoized per `LogicData` instance. To see changed CSV data, fetch a fresh
+wrapper or call `LogicDataTables.clearCache()`.
 
-- `createGlobalID(classId, instanceId)`
-- `getClassID(id)`, `getInstanceID(id)`
+### `LogicDataTable`
 
-### `StringTable`
+- `new LogicDataTable(ptr)`
+- `ptr`
+- `length`
 
-- `getString(tid)` – returns a string object with `contents`.
+### `CSVTable` and `CSVRow`
 
-### `CSVTable`
+Raw CSV tables. Obtain a table with
+`ResourceManager.getCSV("csv_logic/characters.csv").getTable()`.
 
-- `getRow(name)`, `getRowAt(index)`, `getRowCount()`
-- `getColumnIndexByName(name)`, `getColumnType(index)`, `getColumnCount()`
+`CSVTable`:
 
-### `CSVRow`
+- `getRowCount()`, `getRowAt(index)` → `CSVRow`
+- `getRow(name)` → `CSVRow | null`
+- `getColumnIndexByName(name)`, `getColumnCount()`, `getColumnType(index)`
+  (`-1` unknown, `0` string, `1` int, `2` boolean)
+- `clearCache()` (static)
 
-- `getName()`
-- `getValue(column, index?)`, `getIntegerValue(...)`, `getBooleanValue(...)`
-- `getArraySize(column)`
+`CSVRow`:
 
-## UI
+- `table`, `dataTable`
+- `getName()` → `SCString`
+- `getValue(column, index?)` → string
+- `getIntegerValue(column, index?)` → number
+- `getBooleanValue(column, index?)` → boolean
+- `getArraySize(column)` → number
+- `getValueAt(column, index?)`, `getIntegerValueAt(...)`, `getBooleanValueAt(...)`,
+  `getArraySizeAt(column)` (numeric column index)
 
-### `MovieClip`
+### Typed data classes
 
-- `getTextFieldByName(name)`, `getChildByName(name)`, `childAt(index)`
-- `getMovieClipByName(name)`
-- `gotoAndStop(frame)`, `stop()`, `play()`
-- `setText(field, text)`, `setChildVisible(child, visible)`
+All extend `LogicData` and add column getters:
 
-### `Sprite`
+- `LogicCharacterData` – `speed`, `hitpoints`, `weaponSkill`, `ultimateSkill`,
+  `overchargedUltimateSkill`, `defaultSkin`, `isHero`, `isObjective`, `isCarryable`,
+  `traits`, `areaEffect`, `statusEffect`, `spawnedPet`, `altPet`, `attackPattern` helpers,
+  and many character-specific flags. Static `LogicCharacterData.empty`.
+- `LogicSkillData` – `behaviorType`, `equipType`, `cooldown`, `castingTime`, `activeTime`,
+  `castingRange`, `damage`, `spread`, `attackPattern` (numeric), `projectiles`,
+  `projectileNames`, `overchargedProjectiles`, `maxCharge`, `isPositionalTargeted`, etc.
+- `LogicProjectileData` – `speed`, `radius`, `travelType`, `piercesCharacters`,
+  `piercesEnvironment`, `spawnAreaEffectObject`, `constantFlyTime`, `damagePercentStart/End`,
+  `isBouncing`, `isBeam`, `statusEffectEnemy`, `statusEffectSelfOnHit`, etc.
+- `LogicAreaEffectData` – `logic` (the logic row), `effectType`, `damage`, `radius`,
+  `timeMs`, `statusEffectSelf/Ally/Enemy`, `statusEffectTickInterval`, `snapToTile`,
+  `destroyEnvironment`, `lifeStealPercent`, `chainAreaEffect*`, `childAreaEffect`, etc.
+- `LogicCardData` – `value`…`value6`, `getCardValue(n)`, `skill`, `cardType`, `target`,
+  `metaType`, `areaEffect`, `statusEffect`, `areaEffects`, `projectiles`, `traits`,
+  `components`, `disabled`, buddy helpers
+- `LogicGearBoostData` – `modifierValue`, `rarity`, `extraHerosAvailableTo`,
+  `heroDeprecated`, `logicType`
+- `LogicAccessoryData` – gadget data: `accessoryType`, `cooldown`, `chargeCount`,
+  `areaEffect`, `skill`, `shieldPercent`, `activeTicks`, etc.
+- `LogicItemData`, `LogicLocationData`, `LogicSkinData`, `LogicThemeData`,
+  `LogicTileData`, `LogicTraitData`, `LogicStatusEffectData`,
+  `LogicCarryableData`, `LogicCharacterComponentData`, `LogicConditionData`,
+  `LogicActionData`, `LogicRandomRewardContainerData`
+- `LogicLocationData` – `map`, `gameModeVariation`, `theme`
+- `LogicThemeData` – `isDisabled`, `fileName`, `exportName`, `themeMusic`,
+  `safeSkinOverride`, `safeCharacterOverride`
 
-- `addChild(child)`, `addChildAt(child, index)`
-- `removeChild(child)`, `removeChildAt(index)`
-- `parent`
+### `GlobalID` and `StringTable`
 
-### `TextField`
+- `GlobalID.createGlobalID(classID, instanceID)` → packed id (`classID * 1000000 + instanceID`)
+- `GlobalID.getClassID(globalId)`, `GlobalID.getInstanceID(globalId)`
+- `StringTable.getString(tid)` → `SCString` (`.contents` for the string)
 
-- `text`, `fontSize`, `colorsEnabled`
+## Player and home classes
 
-### `GameButton`
+- `LogicClientHome` – `dailyData`, `randomRewardManager`,
+  `setBattleCard(index, data)`
+- `LogicClientAvatar` – `gems`, `freeGems`, `getCommodityCount(kind, data)`,
+  `setCommodityCount(kind, data, count, extra)`, `unlockHero(data, kind)`
+- `PlayerProfile` – `accountId`, `favouriteCharacter`, `winstreakCharacter`, `heroes`,
+  `stats`, `displayData`, `dataRefs`, `frameLevel`, `winstreak`, `setStat(id, value)`,
+  `encode(stream)`
+- `Brawler` – `character`, `name`, `cardID`, `skinID`, `setup`, `data` (profile brawler
+  record; `data` holds trophies, power level, cards, gears, etc.)
+- `Skin` – `skinID`, `characterID`, `name`
 
-- `movieClip`
-- `text = "label"`
-- `setText(text, verticallyCentered)`
-- `setTextAt(field, text)`
+The offline profile helpers (`UserData`, `UserDataHelper`, `BrawlPass`, `EventManager`,
+`Battle`, `Buttons`, `HomeButtons`) live in `nbsoffline`: see
+[Player and home](Player-and-Home) and [UI](UI).
 
-## Game state
+## UI classes
 
-### `MessageManager`
+`laser` exports the UI primitives and helpers:
 
-- `MessageManager.instance`
-- `battle` – current `BattleMode` or `null`
-- `startBattle(options)` – used by `NBS.battle.start()`
-- `receiveMessage(message)`, `receiveOfflineMessage(message)`
-- `selectedCharacterId`
+- `UI`, `UIScreen`, `UIElement`
+- `MovieClip`, `Sprite`, `DisplayObject`, `TextField`, `TextFieldInput`, `TextInput`
+- `GameButton`, `CustomButton`, `SelectableButton`, `GameSelectableButton`, `IButtonListener`
+- `GUI`, `GUIContainer`, `DropGUIContainer`, `PopupBase`, `GenericPopup`, `QuestionPopup`
+- `ScrollArea`, `Stage`, `Screen`, `ResourceManager`, `SoundManager`, `FramerateManager`,
+  `Keyboard`, `DownloadedImage`, `MovieClipHelper`, `NativeDialog`
 
-### `GameStateManager`
+See [UI](UI) for usage. `MovieClip` also exposes `static isLoaded(file)` and
+`static getCSV(file)` (returns a `CSVNode` with `.getTable()`); `ResourceManager.getCSV(file)`
+returns the same wrapper.
 
-- `instance`
-- `currentStateId`
-- `isState(id)` – `4` is the home screen
+## Storage, chat and debug
 
-## Primitives
+- `ModStorage` – per-mod JSON storage. `ModStorage.open(name, defaults?)`, `get(key)`,
+  `set(key, value)`, `save()`, `data`, `path`. See
+  [Storage, chat and debug](Storage-Chat-Debug).
+- `ChatCommands` – `ChatCommands.register(name, command)`; see
+  [Storage, chat and debug](Storage-Chat-Debug).
+- `Logger` – logging with levels and optional file output.
+- Debug-menu classes (`Debug`, `DebugMenu`, `DebugHud`, ...) are exported by the
+  `debugmenu` package, not `laser`.
 
-### `Brawler`
+## Primitives and utilities
 
-- `character`, `skinID`, `setup`, `data`
-
-### `LogicVector2`
-
-- `x`, `y`
-- `set(x, y)`, `getDistance(other)`, `isInDistanceXY(x, y, distance)`
-
-### `LogicLong`
-
-- `high`, `low`, `value`, `isZero()`
-
-### `LogicArrayList`
-
-- `size`, `get(index)`, `add(value)`, `toArray()`
-
-### `SCString`
-
-- `contents`
+- `LogicVector2` – `x`, `y`, `new LogicVector2(x?, y?)`, `set(x, y)`,
+  `getDistance(other)`, `isInDistanceXY(x, y, radius)`, `rotate(angle)`
+- `LogicLong` – `high`, `low`, `sValue`, `isZero()`, `equals(other)`,
+  `encode(stream)`, `decode(stream)`, `new LogicLong(high?, low?)`
+- `LogicArrayList` – `size`, `get(index)`, `add(value)`, `toArray()`, `ensureCapacity(n)`,
+  `copy(dest)`, `arrayPtr`, `capacity`
+- `LogicMath` – `sin(angle)`, `getRotatedX/Y(x, y, angle)`, `getAngle(x, y)`,
+  `clamp(value, min, max)`
+- `LogicRandom` – `seed`, `new LogicRandom(seed?)`, `rand(max)`
+- `SCString` – `contents`, `new SCString(value)`, `SCString.fromPtr(ptr)`, `destruct()`
+- `StringUtil` – `bytesToString(bytes)`
+- `BitStream` – bit-level reader/writer: `fromBytes`, `fromByteStream`, `fromNative`,
+  `toNative`, `bytes`, `writeBits/readBits`, `writeBoolean/readBoolean`, and the
+  `read/writeIntMax*`, `read/writePositiveIntMax*`, `read/writePositiveVIntMax*` families
+- `ByteStream` – message byte buffer: `fromPtr`, `writeString`, `readString`,
+  `writeBoolean/readBoolean`, `writeInt/readInt`, `writeVInt/readVInt`,
+  `writeLong/readLong`, `writeBytes`, `writeByte`, `dump`, `done`, etc.
 
 ## Notes
 
-- `NBS.laser` is a filtered namespace. A symbol that is not listed here may still exist on
-  `NBS.engine`, but it is unsupported.
-- Classes are live. Changes you make to a character, player or server affect the running
+- Classes are live: changes you make to a character, player or server affect the running
   battle immediately.
-- Read-only CSV/data helpers reflect the current game version; re-read after a reload.
+- Data and CSV caches are cleared on reload. Re-read data after `GameEvents.onReady` fires
+  again instead of keeping old wrappers.
+- Very few things in `laser` are wrapped in safety checks; a wrong field or null object can
+  crash the process. Prefer the `nbsoffline` helpers where they exist.
