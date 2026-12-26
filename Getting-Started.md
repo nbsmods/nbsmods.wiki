@@ -5,8 +5,7 @@ discovers mods at startup, resolves their dependencies and evaluates each entryp
 JavaScript **ES module**.
 
 NBS Offline is itself shipped as Luna packages (`laser`, `nbsoffline`, `debugmenu`,
-`modloader`). There is no global `NBS` object: import the symbols you need from those
-packages.
+`modloader`). Import the symbols you need from those packages.
 
 ## The smallest mod
 
@@ -115,8 +114,7 @@ the UI. Removing the marker (or enabling the mod in the UI) enables it again.
 
 ## Version checks
 
-There is no `NBS.apiVersion` or `NBS.version` global. Use manifest dependency ranges
-instead:
+Use manifest dependency ranges:
 
 ```json
 {

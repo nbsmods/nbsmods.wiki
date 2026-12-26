@@ -1,6 +1,6 @@
 # UI
 
-There is no `NBS.ui` object. The UI surface is split between:
+The UI surface is split between:
 
 - `UI`, `UIScreen`, `UIElement`, `MovieClip`, `TextField`, `GameButton`, ... from `"laser"`
 - `Buttons` and `HomeButtons` from `"nbsoffline"`

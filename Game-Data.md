@@ -2,7 +2,7 @@
 
 The game reads most of its configuration from CSV tables (`csv_logic/*.csv`). The `laser`
 package exposes those tables (`CSVTable`, `CSVRow`), the typed `LogicData` wrappers the
-game uses, and `LogicDataTables` for name/id lookups. There is no `NBS.data` object.
+game uses, and `LogicDataTables` for name/id lookups.
 
 ```js
 import {

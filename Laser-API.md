@@ -1,8 +1,8 @@
 # Laser API
 
 The `laser` package is the game and modding API. It exports the live game classes, typed
-data wrappers and helpers that NBS Offline itself uses. There is no `NBS` global, no
-`NBS.laser` namespace and no `NBS.engine`; import the named exports from `"laser"`:
+data wrappers and helpers that NBS Offline itself uses. Import the named exports from
+`"laser"`:
 
 ```js
 import {

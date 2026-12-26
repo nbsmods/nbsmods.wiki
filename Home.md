@@ -4,9 +4,8 @@ NBS Offline is an offline Brawl Stars client that loads **Luna mods**. Built-in
 functionality is split into Luna packages, and mods use those packages through ordinary ES
 module imports.
 
-There is **no `NBS` global** and there is no `NBS.engine` escape hatch. The game classes,
-data tables, UI helpers and events are exported by the `laser` package; the offline
-backend helpers are exported by `nbsoffline`; debug-menu helpers are exported by
+The game classes, data tables, UI helpers and events are exported by the `laser` package;
+the offline backend helpers are exported by `nbsoffline`; debug-menu helpers are exported by
 `debugmenu`.
 
 ```js

@@ -10,25 +10,6 @@
   directory) can disable a mod.
 - Restart the game. Mods are discovered at startup.
 
-## `NBS is not defined` / old `NBS.*` snippets
-
-There is no global `NBS` object anymore, and there is no `NBS.engine`. Old examples that
-use `NBS.events`, `NBS.ui`, `NBS.battle`, `NBS.data`, `NBS.home`, `NBS.storage`, `NBS.chat`
-or `NBS.debug` do not work. Import the classes from the packages instead:
-
-| Old object | Current API |
-| --- | --- |
-| `NBS.events` | `GameEvents` from `"laser"` |
-| `NBS.battle` | `Battle` from `"nbsoffline"` (`onBrawler`, `onBrawlersWith`, `onEveryCharacter`, `onMode`, ...) |
-| `NBS.ui` | `UI` from `"laser"`; `Buttons` / `HomeButtons` from `"nbsoffline"` |
-| `NBS.data` | `LogicDataTables`, `LogicData`, `CSVTable` from `"laser"` |
-| `NBS.home` | `UserData`, `UserDataHelper`, `BrawlPass` from `"nbsoffline"`; `HomeMode` from `"laser"` |
-| `NBS.storage` | `ModStorage.open` from `"laser"` |
-| `NBS.chat` | `ChatCommands.register` from `"laser"` |
-| `NBS.debug` | `DebugMenu.addGameButton` from `"debugmenu"` |
-| `NBS.laser` / `NBS.engine` | named imports from `"laser"` (no engine object) |
-| `NBS.apiVersion` / `NBS.version` | manifest dependency ranges; `luna` checks the loader API |
-
 ## `missing dependency`, `cannot resolve imports`, or `is not registered`
 
 - Add every package you import to `dependencies` in `manifest.json`, for example
