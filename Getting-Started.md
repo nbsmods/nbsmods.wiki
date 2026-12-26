@@ -145,18 +145,6 @@ activated. Errors thrown later inside API callbacks are handled differently:
   an exception there interrupts the game's update pass. Catch your own errors in a loop
   or ready callback.
 
-## Sealed mods (`.luna`)
-
-The project ships built-in mods as sealed `.luna` containers. A container is QuickJS
-bytecode encrypted with a key derived from the target APK's signing certificate, a device
-identifier and a per-gadget engine key. Building one requires the Luna toolchain
-(`lunac.py`) and the engine key held by the NBS build; it is not a community distribution
-format.
-
-For your own mods, use `"entrypoint": "main.js"` (or `.mjs`). The loader evaluates plain
-source directly and the rest of the mod behaves identically. The default entrypoint is
-`main.luna`, so a plain JavaScript mod **must** set `entrypoint` explicitly.
-
 ## Next steps
 
 - [Mod manifest](Mod-Manifest) – all fields and version rules.

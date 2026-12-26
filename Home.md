@@ -87,9 +87,6 @@ That is a complete, loadable mod: no compiler and no build step. See
 - The packages you import listed in `dependencies` (normally `laser` and, for offline
   helpers, `nbsoffline`).
 
-Sealed `.luna` containers are produced by the project build (`lunac`) with the Luna engine
-key and the target APK's signing certificate. Community mods should use plain `.js`.
-
 ## Conventions in these pages
 
 - `import { Name } from "laser"` / `"nbsoffline"` / `"debugmenu"` is how symbols are

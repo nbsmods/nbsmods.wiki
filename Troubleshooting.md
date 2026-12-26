@@ -113,12 +113,6 @@ risky code in `try`/`catch` and show an error with `UI.floater` if needed. Also 
 the debug menu may not exist until after login/assets load; `addGameButton` handles this by
 registering a creation callback.
 
-## Sealed `.luna` fails to load
-
-A sealed container is bound to the target APK certificate, device, package name and engine
-key. Use a `.js`/`.mjs` entrypoint for community mods and set `entrypoint` in the manifest
-(the default is `main.luna`). See [Getting started](Getting-Started).
-
 ## Errors after a game update
 
 Internal class names, CSV columns and native offsets change with the game version. Prefer

@@ -10,7 +10,7 @@ NBS mod loader also uses some fields to display the mod and to check for updates
 | `name` | string | yes | Package name. Also used as the directory name. See the naming rules below. |
 | `version` | string | yes | Dotted numeric version with an optional prerelease, e.g. `1.4.2` or `2.0.0-beta.3`. |
 | `author` | string | no | Free-form author text. |
-| `entrypoint` | string | no | Module file relative to the mod directory. Defaults to `main.luna`. Must end in `.luna`, `.js` or `.mjs`. |
+| `entrypoint` | string | yes | Module file relative to the mod directory, e.g. `main.js`. Must end in `.js` or `.mjs`. |
 | `dependencies` | string[] | no | Required packages, optionally with a range: `"name"` or `"name@range"`. |
 | `optionalDependencies` | string[] | no | Soft dependencies: used for load order when present, never fail the mod. |
 | `conflicts` | string[] | no | Packages that must not be selected. `breaks` is accepted as an alias. |
@@ -73,18 +73,8 @@ named `luna`.
 
 ## Entrypoints
 
-| Extension | Behaviour |
-| --- | --- |
-| `.js`, `.mjs` | Read as source and compiled as an ES module. No build step; use this for community mods. |
-| `.luna` | Sealed QuickJS bytecode container, decrypted with binding data. Built by the project toolchain only. |
-
-The file is evaluated as a module, so top-level `import` and `export` work. Luna resolves
-imports by package name: `import { LogicDataTables } from "laser"` and
-`import { Battle } from "nbsoffline"` load those built-in packages, and
-`import x from "com.example.core"` loads another mod's exports.
-
-The default entrypoint is `main.luna`; if you use plain JavaScript, set `entrypoint`
-explicitly.
+The entrypoint must end in `.js` or `.mjs` and is evaluated as a JavaScript ES module, so
+top-level `import` and `export` work. Luna resolves imports by package name: `import { LogicDataTables } from "laser"` and `import { Battle } from "nbsoffline"` load those built-in packages, and `import x from "com.example.core"` loads another mod's exports.
 
 ## Archive layout
 
